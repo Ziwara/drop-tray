@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DropTray</title>
+<link rel="icon" href="./assets/tablogo.png">
+<style>
+  @font-face {
+    font-family: "custom_font";
+    src: local("DePixelKlein"), url("./fonts/DePixelKlein.ttf") format("truetype");
+    font-display: swap;
+  }
+  @keyframes fadeIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  :root {
+    --bg: #181818;
+    --fg: #ffffff;
+    --panel: #181818;
+    --line: #ffffff;
+    --mut: #b8b8b8;
+    --accent: #00ffff;
+    --err: #ff5555;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px 14px 88px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "custom_font", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 15px;
+    line-height: 1.45;
+    animation: fadeIn 0.8s ease-out;
+    overflow-x: hidden;
+  }
+  .wrap {
+    width: 100%;
+    max-width: 525px;
+    margin: 0 auto;
+  }
+  .hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border: 2px solid var(--line);
+    background: var(--panel);
+    box-shadow: 4px 4px 0 var(--line);
+  }
+  .hdr-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .pixel-img {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .hdr-logo {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+  }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-weight: 400;
+  }
+  .tag {
+    font-size: 12px;
+    color: var(--accent);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .card {
+    background: var(--panel);
+    border: 2px solid var(--line);
+    box-shadow: 4px 4px 0 var(--line);
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 10px;
+    color: var(--fg);
+    font-weight: 400;
+  }
+  button, label.btn, a.btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    text-decoration: none;
+    word-break: break-word;
+    text-align: center;
+    padding: 12px 14px;
+    border: 2px solid var(--line);
+    background: var(--fg);
+    color: var(--bg);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  button.sec, a.btn.sec {
+    background: var(--bg);
+    color: var(--fg);
+  }
+  button:hover:not(:disabled), label.btn:hover:not(.disabled), a.btn:hover:not(.disabled) {
+    filter: brightness(0.8);
+  }
+  button:active:not(:disabled), label.btn:active:not(.disabled), a.btn:active:not(.disabled) {
+    transform: translate(2px, 2px);
+  }
+  button:disabled, label.btn.disabled, a.btn.disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+  input[type=file] { display: none; }
+  textarea {
+    display: block;
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 10px;
+    border: 2px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 15px;
+    resize: vertical;
+  }
+  textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .stack > * + * { margin-top: 8px; }
+  .row { margin-top: 10px; font-size: 13px; }
+  .bar {
+    height: 8px;
+    margin-top: 4px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+  }
+  .mut { color: var(--mut); }
+  .foot {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--mut);
+    text-align: center;
+  }
+  .notice {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    z-index: 50;
+    max-width: 497px;
+    margin: 0 auto;
+    padding: 12px 14px;
+    background: var(--bg);
+    color: var(--fg);
+    border: 2px solid var(--err);
+    box-shadow: 4px 4px 0 var(--err);
+    font-size: 13px;
+    display: none;
+  }
+  .notice b {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--err);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 400;
+  }
+  .notice.warn {
+    border-color: var(--accent);
+    box-shadow: 4px 4px 0 var(--accent);
+  }
+  .notice.warn b {
+    color: var(--accent);
+  }
+</style></head><body>
+<div class="wrap">
+  <div class="hdr">
+    <div class="hdr-brand">
+      <img src="./assets/logo.png" alt="" class="hdr-logo pixel-img">
+      <h1>DropTray</h1>
+    </div>
+    <span class="tag">[LAN LINK]</span>
+  </div>
+  <div class="card">
+    <label id="pickLabel" class="btn" for="f">Choose files to send to PC</label>
+    <input id="f" type="file" multiple>
+    <div id="list"></div>
+  </div>
+  <div class="card">
+    <b class="card-title">
+      <span>Clipboard</span>
+    </b>
+    <textarea id="clip" rows="3" placeholder="Type or paste text here"></textarea>
+    <div class="stack">
+      <button id="toPc">Send to PC clipboard</button>
+      <button id="fromPc" class="sec">Get PC clipboard</button>
+      <button id="copyHere" class="sec">Copy text above</button>
+    </div>
+    <div id="clipMsg" class="row mut"></div>
+  </div>
+  <div class="card">
+    <b class="card-title">
+      <span>From PC</span>
+    </b>
+    <div id="pc" class="mut row">Nothing staged yet.</div>
+  </div>
+  <p class="foot">Keep this screen on until transfers finish.</p>
+</div>
+
+<div id="connNotice" class="notice" role="status" aria-live="polite">
+  <b id="connTitle">Connection lost</b>
+  <span id="connBody">Cannot reach DropTray on the LAN. Reconnecting...</span>
+</div>
+
+<script>
+const list = document.getElementById('list');
+const base = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
+const fmt = n => n > 1e9 ? (n/1e9).toFixed(1)+' GB' : n > 1e6 ? (n/1e6).toFixed(1)+' MB' : Math.ceil(n/1e3)+' KB';
+
+const connNotice = document.getElementById('connNotice');
+const connTitle = document.getElementById('connTitle');
+const connBody = document.getElementById('connBody');
+const pickLabel = document.getElementById('pickLabel');
+const actionButtons = [
+  document.getElementById('toPc'),
+  document.getElementById('fromPc')
+];
+
+let linkRevoked = false;
+let lastFilesKey = '';
+
+function setControlsDisabled(disabled) {
+  pickLabel.classList.toggle('disabled', disabled);
+  for (const btn of actionButtons) btn.disabled = disabled;
+  for (const a of document.querySelectorAll('#pc a.btn')) {
+    a.classList.toggle('disabled', disabled);
+  }
+}
+
+function setConnState(mode) {
+  if (!mode) {
+    connNotice.style.display = 'none';
+    connNotice.classList.remove('warn');
+    setControlsDisabled(false);
+    return;
+  }
+  connNotice.style.display = 'block';
+  setControlsDisabled(true);
+  if (mode === 'reset') {
+    connNotice.classList.remove('warn');
+    connTitle.textContent = 'QR / Link reset';
+    connBody.textContent = 'This session link was rotated on the PC. Scan the new QR code to continue.';
+  } else {
+    connNotice.classList.add('warn');
+    connTitle.textContent = 'Connection lost';
+    connBody.textContent = 'Cannot reach DropTray on the LAN. Reconnecting...';
+  }
+}
+
+function handleHttpStatus(status) {
+  if (status === 404) {
+    linkRevoked = true;
+    setConnState('reset');
+    return true;
+  }
+  if (!status || status >= 500) {
+    setConnState('lost');
+    return true;
+  }
+  return false;
+}
+
+async function refresh() {
+  if (linkRevoked) return;
+  try {
+    const r = await fetch(base + 'files', { cache: 'no-store' });
+    if (handleHttpStatus(r.status)) return;
+    if (!r.ok) { setConnState('lost'); return; }
+    setConnState(null);
+
+    const files = await r.json();
+    const key = files.map(f => f.name + ':' + f.size).join('|');
+    if (key === lastFilesKey) return;
+    lastFilesKey = key;
+
+    const box = document.getElementById('pc');
+    box.textContent = '';
+    if (!files.length) { box.textContent = 'Nothing staged yet.'; return; }
+    for (const f of files) {
+      const a = document.createElement('a');
+      a.href = base + 'download?name=' + encodeURIComponent(f.name);
+      a.className = 'btn sec';
+      a.style.marginTop = '8px';
+      a.textContent = f.name + '  (' + fmt(f.size) + ')';
+      box.appendChild(a);
+    }
+  } catch (e) {
+    setConnState('lost');
+  }
+}
+
+async function checkConnection() {
+  if (linkRevoked) return;
+  try {
+    const r = await fetch(base + 'ping', { cache: 'no-store' });
+    if (handleHttpStatus(r.status)) return;
+    if (!r.ok) { setConnState('lost'); return; }
+    setConnState(null);
+  } catch (e) {
+    setConnState('lost');
+  }
+}
+
+refresh();
+checkConnection();
+setInterval(refresh, 3000);
+setInterval(checkConnection, 2500);
+
+const clip = document.getElementById('clip'), msg = document.getElementById('clipMsg');
+const say = t => { msg.textContent = t; };
+async function clipCall(path, opts) {
+  let r;
+  try {
+    r = await fetch(base + path, opts);
+  } catch (e) {
+    setConnState('lost');
+    throw new Error('Connection lost while talking to PC.');
+  }
+  if (r.status === 404) {
+    linkRevoked = true;
+    setConnState('reset');
+    throw new Error('QR / link was reset. Scan the new QR code.');
+  }
+  setConnState(null);
+  if (r.status === 501) throw new Error('Clipboard sync only works on a Windows PC');
+  if (r.status === 413) throw new Error('Text too long (max 20,000 characters)');
+  if (!r.ok) throw new Error('PC clipboard error (' + r.status + ')');
+  return r.json();
+}
+document.getElementById('toPc').onclick = async () => {
+  try {
+    say('Sending...');
+    const j = await clipCall('clip/set', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: clip.value }) });
+    say('Sent ' + j.chars + ' characters to the PC clipboard.');
+  } catch (e) { say(e.message); }
+};
+document.getElementById('fromPc').onclick = async () => {
+  try {
+    say('Fetching...');
+    const j = await clipCall('clip/get');
+    clip.value = j.text;
+    say(j.text ? 'Got PC clipboard.' : 'PC clipboard is empty (or not text).');
+  } catch (e) { say(e.message); }
+};
+document.getElementById('copyHere').onclick = () => {
+  clip.focus(); clip.select(); clip.setSelectionRange(0, clip.value.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  say(ok ? 'Copied to this phone.' : 'Select the text and use the Copy menu.');
+};
+document.getElementById('f').addEventListener('change', e => {
+  for (const file of e.target.files) upload(file);
+  e.target.value = '';
+});
+function upload(file) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = '<div></div><div class="bar"><i></i></div>';
+  row.firstChild.textContent = file.name;
+  list.appendChild(row);
+  const bar = row.querySelector('i');
+  const fd = new FormData(); fd.append('file', file, file.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', base + 'upload');
+  xhr.upload.onprogress = ev => { if (ev.lengthComputable) bar.style.width = (ev.loaded / ev.total * 100) + '%'; };
+  xhr.onload = () => {
+    if (xhr.status === 404) {
+      linkRevoked = true;
+      setConnState('reset');
+      row.firstChild.textContent += '  FAIL (QR reset)';
+      return;
+    }
+    bar.style.width = '100%';
+    row.firstChild.textContent += xhr.status === 200 ? '  OK' : '  FAIL (' + xhr.status + ')';
+  };
+  xhr.onerror = () => {
+    setConnState('lost');
+    row.firstChild.textContent += '  ERR network';
+  };
+  xhr.send(fd);
+}
+</script></body></html>
