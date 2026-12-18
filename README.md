@@ -51,6 +51,6 @@ Some things that were surprisingly annoying to get right:
 ## Building from Source
 
 ```bash
-git clone <your-repo-url>
-cd DropTray
+git clone https://github.com/Ziwara/drop-tray.git
+cd drop-tray
 dotnet build -c Release
