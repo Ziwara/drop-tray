@@ -29,15 +29,23 @@ static class TrayUi
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            if (e.Exception is InvalidOperationException)
+                return;
+        };
 
         using var fontAssets = PixelFontAssets.Load();
-        Application.Run(new MainContext(
-            url, port, uploadDir, outboxDir, stopServer, resetConnection, getTransfer, fontAssets));
+        using var context = new MainContext(
+            url, port, uploadDir, outboxDir, stopServer, resetConnection, getTransfer, fontAssets);
+        Application.Run(context);
     }
 
     sealed class MainContext : ApplicationContext
     {
         readonly NotifyIcon tray;
+        readonly ContextMenuStrip menu;
         readonly Icon appIcon;
         readonly string uploadDir;
         readonly string outboxDir;
@@ -55,6 +63,7 @@ static class TrayUi
         long? completedAtMs;
         volatile TransferViewState? outgoingState;
         string? activeIncomingKey;
+        volatile bool isExiting;
 
         public MainContext(
             string url,
@@ -76,7 +85,7 @@ static class TrayUi
 
             appIcon = LoadAppIcon();
 
-            var menu = new ContextMenuStrip
+            menu = new ContextMenuStrip
             {
                 ShowImageMargin = false,
                 BackColor = Bg,
@@ -111,6 +120,7 @@ static class TrayUi
 
         void PollTransferTracker()
         {
+            if (isExiting) return;
             long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
             var outState = outgoingState;
@@ -183,6 +193,7 @@ static class TrayUi
 
         void RecordHistory(string direction, string fileName, string status, bool isError, string? dedupeKey = null)
         {
+            if (isExiting) return;
             TransferHistoryEntry[] snapshot;
             lock (historyLock)
             {
@@ -200,16 +211,21 @@ static class TrayUi
             }
 
             var form = mainForm;
-            if (form is null || form.IsDisposed) return;
+            if (form is null || form.IsDisposed || form.IsExiting) return;
 
-            if (form.IsHandleCreated && form.InvokeRequired)
-                form.BeginInvoke(() => form.SetHistory(snapshot));
-            else
-                form.SetHistory(snapshot);
+            try
+            {
+                if (form.IsHandleCreated && form.InvokeRequired)
+                    form.BeginInvoke(() => { if (!form.IsDisposed && !form.IsExiting) form.SetHistory(snapshot); });
+                else
+                    form.SetHistory(snapshot);
+            }
+            catch { }
         }
 
         void ShowQr()
         {
+            if (isExiting) return;
             if (mainForm is { IsDisposed: false })
             {
                 mainForm.Show();
@@ -239,6 +255,7 @@ static class TrayUi
                     {
                         foreach (var src in valid)
                         {
+                            if (isExiting) break;
                             var info = new FileInfo(src);
                             string dest = GetUniqueDestination(outboxDir, info.Name);
 
@@ -343,17 +360,37 @@ static class TrayUi
 
         void Exit()
         {
+            if (isExiting) return;
+            isExiting = true;
+
             transferTimer.Stop();
             transferTimer.Dispose();
 
-            if (mainForm is { IsDisposed: false })
-                mainForm.Dispose();
-
             tray.Visible = false;
-            tray.Dispose();
-            appIcon.Dispose();
-            stopServer();
+            tray.ContextMenuStrip = null;
+
+            var form = mainForm;
+            mainForm = null;
+            if (form is { IsDisposed: false })
+            {
+                form.PrepareForExit();
+                try { form.Close(); } catch { }
+                try { form.Dispose(); } catch { }
+            }
+
+            try { tray.Dispose(); } catch { }
+            try { menu.Dispose(); } catch { }
+            try { appIcon.Dispose(); } catch { }
+            try { stopServer(); } catch { }
+
             ExitThread();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                Exit();
+            base.Dispose(disposing);
         }
 
         static Icon LoadAppIcon()
@@ -434,6 +471,8 @@ static class TrayUi
         TransferViewState? activeTransfer;
         TransferHistoryEntry[] latestHistory = Array.Empty<TransferHistoryEntry>();
 
+        public bool IsExiting { get; private set; }
+
         PictureBox qrBox = null!;
         TextBox urlBox = null!;
         Panel qrTabPanel = null!;
@@ -488,7 +527,7 @@ static class TrayUi
 
             FormClosing += (_, e) =>
             {
-                if (e.CloseReason == CloseReason.UserClosing)
+                if (!IsExiting && e.CloseReason == CloseReason.UserClosing)
                 {
                     e.Cancel = true;
                     Hide();
@@ -496,9 +535,35 @@ static class TrayUi
             };
         }
 
+        public void PrepareForExit()
+        {
+            IsExiting = true;
+            DisableDragDropSafely();
+        }
+
+        void DisableDragDropSafely()
+        {
+            if (dropZone is null || dropZone.IsDisposed) return;
+            try
+            {
+                if (dropZone.IsHandleCreated && !dropZone.InvokeRequired)
+                    dropZone.AllowDrop = false;
+            }
+            catch (InvalidOperationException) { }
+        }
+
         void BuildLayout()
         {
+            if (IsExiting || IsDisposed) return;
+
+            DisableDragDropSafely();
+            qrBox?.Image?.Dispose();
+
             SuspendLayout();
+            foreach (Control c in Controls)
+            {
+                if (c is PictureBox pb) pb.Image?.Dispose();
+            }
             Controls.Clear();
 
             var headerFont = fonts.Header(uiScale);
@@ -720,7 +785,7 @@ static class TrayUi
                 ForeColor = Muted,
                 BackColor = Bg,
                 Font = smallFont,
-                AllowDrop = true
+                AllowDrop = !IsExiting && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
             };
             dropZone.Paint += (_, e) =>
             {
@@ -737,6 +802,7 @@ static class TrayUi
             };
             dropZone.DragEnter += (_, e) =>
             {
+                if (IsExiting) return;
                 if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
                 {
                     e.Effect = DragDropEffects.Copy;
@@ -746,11 +812,13 @@ static class TrayUi
             };
             dropZone.DragLeave += (_, _) =>
             {
+                if (IsExiting) return;
                 dropZone.ForeColor = Muted;
                 dropZone.Invalidate();
             };
             dropZone.DragDrop += (_, e) =>
             {
+                if (IsExiting) return;
                 dropZone.ForeColor = Muted;
                 dropZone.Invalidate();
                 if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
@@ -787,7 +855,7 @@ static class TrayUi
 
         public void SetHistory(IReadOnlyList<TransferHistoryEntry> entries)
         {
-            if (IsDisposed) return;
+            if (IsDisposed || IsExiting) return;
             latestHistory = entries.ToArray();
             historyList.BeginUpdate();
             historyList.Items.Clear();
@@ -800,7 +868,7 @@ static class TrayUi
 
         public void SetTransferState(TransferViewState? state)
         {
-            if (IsDisposed) return;
+            if (IsDisposed || IsExiting) return;
             activeTransfer = state;
 
             if (state is null)
@@ -827,6 +895,7 @@ static class TrayUi
 
         void SetStatus(string msg)
         {
+            if (IsDisposed || IsExiting) return;
             statusLbl.Text = msg;
             statusLbl.Visible = true;
             ClientSize = new Size(S(BaseWidth), S(BaseHeight) + S(18));
@@ -879,6 +948,7 @@ static class TrayUi
             using var pen = new Pen(border, 2);
             g.DrawRectangle(pen, rect.X + 1, rect.Y + 1, w - 2, h - 2);
         }
+
         static void DrawPixelBorderOnly(Graphics g, Rectangle rect, Color border, int thickness)
         {
             g.SmoothingMode = SmoothingMode.None;
@@ -934,6 +1004,7 @@ static class TrayUi
             e.Graphics.DrawRectangle(p, 1, 1, Math.Max(0, r.Width - 2), Math.Max(0, r.Height - 2));
         }
     }
+
     sealed class PixelFontAssets : IDisposable
     {
         readonly PrivateCollectionHolder? privateFonts;
