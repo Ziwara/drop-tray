@@ -1,0 +1,105 @@
+name: Release (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional explicit version (e.g. 0.10 or v0.10). Leave blank to auto-bump from latest tag."
+        required: false
+        type: string
+      bump:
+        description: "Auto-bump mode when version is blank"
+        required: false
+        default: "minor"
+        type: choice
+        options:
+          - minor
+          - patch
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve and tag next version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = "${{ inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($raw)) {
+            $latest = (git tag -l "v*" --sort=-v:refname | Select-Object -First 1)
+            if ([string]::IsNullOrWhiteSpace($latest)) {
+              $nextTag = "v0.1"
+            } else {
+              $clean = $latest.TrimStart("v")
+              $parts = $clean.Split(".")
+              if ($parts.Count -ge 2 -and "${{ inputs.bump }}" -eq "minor") {
+                $major = [int]$parts[0]
+                $minor = [int]$parts[1] + 1
+                $nextTag = "v${major}.${minor}"
+              } elseif ($parts.Count -ge 3) {
+                $major = [int]$parts[0]
+                $minor = [int]$parts[1]
+                $patch = [int]$parts[2] + 1
+                $nextTag = "v${major}.${minor}.${patch}"
+              } else {
+                $major = [int]$parts[0]
+                $minor = ([int]$parts[1]) + 1
+                $nextTag = "v${major}.${minor}"
+              }
+            }
+          } else {
+            $clean = $raw.TrimStart("v")
+            $nextTag = "v${clean}"
+          }
+
+          if (git rev-parse -q --verify "refs/tags/${nextTag}") {
+            throw "Tag ${nextTag} already exists."
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$nextTag" -m "Release $nextTag"
+          git push origin "$nextTag"
+
+          "tag=$nextTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "ver=${nextTag.TrimStart('v')}" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore ./DropTray.csproj
+
+      - name: Publish Release build
+        run: >
+          dotnet publish ./DropTray.csproj
+          -c Release
+          -r win-x64
+          --self-contained false
+          -p:Version=${{ steps.ver.outputs.ver }}
+          -o ./publish/DropTray
+
+      - name: Package release archive
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          Compress-Archive -Path "./publish/DropTray/*" -DestinationPath "./DropTray-${tag}-win-x64.zip" -Force
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: DropTray-*-win-x64.zip
